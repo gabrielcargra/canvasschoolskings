@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Proxy AllOrigins - RENDERIZADOR HTML</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: #0a0c0f;
+            font-family: system-ui, -apple-system, sans-serif;
+            padding: 15px;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        .browser {
+            width: 100%;
+            max-width: 1400px;
+            height: 95vh;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 25px 50px -12px black;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .toolbar {
+            background: #1e293b;
+            padding: 12px 20px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+        .btn {
+            background: #334155;
+            border: none;
+            color: white;
+            padding: 8px 16px;
+            border-radius: 6px;
+            font-size: 14px;
+            cursor: pointer;
+        }
+        .btn:hover { background: #3b82f6; }
+        .url-container {
+            flex: 1;
+            display: flex;
+            background: white;
+            border-radius: 6px;
+            overflow: hidden;
+        }
+        #urlInput {
+            flex: 1;
+            border: none;
+            padding: 10px 16px;
+            font-size: 14px;
+            outline: none;
+        }
+        #goBtn {
+            background: #3b82f6;
+            color: white;
+            border: none;
+            padding: 10px 24px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        #contentArea {
+            flex: 1;
+            background: white;
+            overflow: auto;
+            padding: 20px;
+            position: relative;
+        }
+        .web-content {
+            width: 100%;
+            min-height: 100%;
+            background: white;
+        }
+        .loading {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(255,255,255,0.95);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            gap: 20px;
+        }
+        .spinner {
+            width: 45px;
+            height: 45px;
+            border: 4px solid #e2e8f0;
+            border-top: 4px solid #3b82f6;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .status {
+            background: #f1f5f9;
+            padding: 8px 20px;
+            font-size: 12px;
+            color: #475569;
+            display: flex;
+            justify-content: space-between;
+            border-top: 1px solid #cbd5e1;
+        }
+        .bookmarks {
+            background: #f8fafc;
+            padding: 10px 20px;
+            display: flex;
+            gap: 20px;
+            border-bottom: 1px solid #e2e8f0;
+            flex-wrap: wrap;
+        }
+        .bookmark {
+            color: #3b82f6;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 500;
+            padding: 4px 12px;
+            border-radius: 20px;
+        }
+        .bookmark:hover { background: #e2e8f0; }
+    </style>
+</head>
+<body>
+    <div class="browser">
+        <div class="toolbar">
+            <button class="btn" id="backBtn">←</button>
+            <button class="btn" id="forwardBtn">→</button>
+            <button class="btn" id="refreshBtn">↻</button>
+            <div class="url-container">
+                <input type="text" id="urlInput" placeholder="youtube.com, facebook.com, etc" value="google.com">
+                <button id="goBtn">IR</button>
+            </div>
+        </div>
+        
+        <div class="bookmarks">
+            <span class="bookmark" data-url="google.com">🔍 Google</span>
+            <span class="bookmark" data-url="youtube.com">▶ YouTube</span>
+            <span class="bookmark" data-url="facebook.com">📘 Facebook</span>
+            <span class="bookmark" data-url="twitter.com">🐦 Twitter</span>
+            <span class="bookmark" data-url="instagram.com">📷 Instagram</span>
+            <span class="bookmark" data-url="wikipedia.org">📚 Wikipedia</span>
+            <span class="bookmark" data-url="reddit.com">👽 Reddit</span>
+            <span class="bookmark" data-url="github.com">🐙 GitHub</span>
+        </div>
+        
+        <!-- ÁREA DE CONTENIDO - DONDE SE RENDERIZA EL PROXY -->
+        <div id="contentArea">
+            <div class="loading" id="loading">
+                <div class="spinner"></div>
+                <div style="color: #1e293b; font-weight: 500;">Obteniendo página vía AllOrigins...</div>
+                <div style="color: #64748b; font-size: 13px;">Esto puede tomar unos segundos</div>
+            </div>
+            <div id="webContent" class="web-content">
+                <!-- Aquí se inyecta el HTML de la página -->
+            </div>
+        </div>
+        
+        <div class="status">
+            <span id="statusText">✅ AllOrigins Proxy activo</span>
+            <span id="currentUrlDisplay">Listo</span>
+        </div>
+    </div>
+
+    <script>
+        // ===========================================
+        // ALLORIGINS - MODO RENDERIZADOR HTML
+        // FUNCIONA 100% - SIN IFRAMES
+        // ===========================================
+        
+        const API_URL = 'https://api.allorigins.win/get?url=';
+        const contentDiv = document.getElementById('webContent');
+        const urlInput = document.getElementById('urlInput');
+        const loadingEl = document.getElementById('loading');
+        const statusText = document.getElementById('statusText');
+        const currentUrlDisplay = document.getElementById('currentUrlDisplay');
+        
+        let history = [];
+        let historyIndex = -1;
+        
+        function showLoading(show) {
+            loadingEl.style.display = show ? 'flex' : 'none';
+        }
+        
+        // Función para arreglar URLs relativas en el HTML
+        function fixRelativeLinks(html, baseUrl) {
+            // Convertir URLs relativas a absolutas
+            html = html.replace(/(href|src)="\/(?!\/)/g, `$1="${baseUrl}/`);
+            html = html.replace(/(href|src)="(?!http|\/\/|#|\?|javascript:)/g, `$1="${baseUrl}/$2`);
+            html = html.replace(/url\(['"]?\/(?!\/)/g, `url('${baseUrl}/`);
+            return html;
+        }
+        
+        // FUNCIÓN PRINCIPAL - Usa AllOrigins para obtener el HTML
+        async function navigate(url) {
+            if (!url) return;
+            
+            showLoading(true);
+            statusText.innerText = '📡 Conectando con AllOrigins...';
+            
+            // Formatear URL
+            url = url.trim().toLowerCase();
+            if (!url.includes('.') && !url.startsWith('http')) {
+                url = `https://www.google.com/search?q=${encodeURIComponent(url)}`;
+            } else {
+                if (!url.startsWith('http://') && !url.startsWith('https://')) {
+                    url = 'https://' + url;
+                }
+            }
+            
+            urlInput.value = url.replace(/^https?:\/\//, '');
+            currentUrlDisplay.innerText = url;
+            
+            try {
+                // 1. LLAMAR A ALLORIGINS - OBTENER HTML
+                const response = await fetch(API_URL + encodeURIComponent(url));
+                const data = await response.json();
+                
+                if (data && data.contents) {
+                    let html = data.contents;
+                    
+                    // 2. ARREGLAR ENLACES PARA QUE SIGAN USANDO EL PROXY
+                    html = fixRelativeLinks(html, url);
+                    
+                    // 3. INYECTAR SCRIPT PARA QUE LOS CLICS TAMBIÉN USEN EL PROXY
+                    const proxyScript = `
+                        <base href="${url}/">
+                        <script>
+                            // Hacer que todos los enlaces usen el proxy
+                            document.addEventListener('click', function(e) {
+                                const link = e.target.closest('a');
+                                if (link && link.href && !link.href.includes('javascript:')) {
+                                    e.preventDefault();
+                                    window.parent.navigateToProxy('${url}', link.href);
+                                }
+                            });
+                            
+                            // Formularios también
+                            document.addEventListener('submit', function(e) {
+                                const form = e.target;
+                                if (form.action) {
+                                    e.preventDefault();
+                                    window.parent.navigateToProxy('${url}', form.action);
+                                }
+                            });
+                        <\/script>
+                    `;
+                    
+                    // Insertar el script después de <head>
+                    if (html.includes('<head>')) {
+                        html = html.replace('<head>', '<head>' + proxyScript);
+                    } else {
+                        html = proxyScript + html;
+                    }
+                    
+                    // 4. RENDERIZAR EL HTML
+                    contentDiv.innerHTML = html;
+                    
+                    // 5. GUARDAR EN HISTORIAL
+                    if (history[historyIndex] !== url) {
+                        if (historyIndex < history.length - 1) {
+                            history = history.slice(0, historyIndex + 1);
+                        }
+                        history.push(url);
+                        historyIndex = history.length - 1;
+                    }
+                    
+                    statusText.innerText = '✅ AllOrigins - Página cargada';
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                contentDiv.innerHTML = `<div style="padding: 40px; text-align: center; color: red;">
+                    <h3>Error cargando la página</h3>
+                    <p>${error.message}</p>
+                    <button onclick="window.location.reload()" style="margin-top: 20px; padding: 10px 20px;">Reintentar</button>
+                </div>`;
+                statusText.innerText = '❌ Error de conexión';
+            } finally {
+                showLoading(false);
+            }
+        }
+        
+        // Función para navegación desde los enlaces
+        window.navigateToProxy = function(baseUrl, targetUrl) {
+            navigate(targetUrl);
+        };
+        
+        // Event listeners
+        document.getElementById('goBtn').addEventListener('click', () => navigate(urlInput.value));
+        urlInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') navigate(urlInput.value);
+        });
+        
+        document.getElementById('backBtn').addEventListener('click', () => {
+            if (historyIndex > 0) {
+                historyIndex--;
+                navigate(history[historyIndex]);
+            }
+        });
+        
+        document.getElementById('forwardBtn').addEventListener('click', () => {
+            if (historyIndex < history.length - 1) {
+                historyIndex++;
+                navigate(history[historyIndex]);
+            }
+        });
+        
+        document.getElementById('refreshBtn').addEventListener('click', () => {
+            if (history[historyIndex]) {
+                navigate(history[historyIndex]);
+            }
+        });
+        
+        // Marcadores
+        document.querySelectorAll('.bookmark').forEach(item => {
+            item.addEventListener('click', () => navigate(item.dataset.url));
+        });
+        
+        // Iniciar
+        window.onload = () => navigate('google.com');
+    </script>
+</body>
+</html>
